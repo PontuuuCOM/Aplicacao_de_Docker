@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TaskFlow — Gerenciador de Tarefas</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap");
+
+      :root {
+        --bg: #0f1117;
+        --surface: #1a1d27;
+        --surface2: #22263a;
+        --accent: #6c63ff;
+        --accent-dim: #3d3880;
+        --done: #2ecc71;
+        --danger: #e74c3c;
+        --text: #e8eaf6;
+        --muted: #9093b0;
+        --border: #2a2e45;
+        --radius: 12px;
+      }
+
+      /* ── RESET ── */
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      /* ── CLASSE UTILITÁRIA: visualmente oculto mas lido por leitores ── */
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      /* ── FOCUS VISÍVEL (acessibilidade de teclado) ── */
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      /* ── REDUZ MOVIMENTO para usuários sensíveis ── */
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      body {
+        font-family: "Inter", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        padding: 2rem 1rem;
+      }
+
+      /* ── HEADER ── */
+      header {
+        max-width: 700px;
+        margin: 0 auto 2.5rem;
+        display: flex;
+        align-items: baseline;
+        gap: 1rem;
+      }
+
+      header h1 {
+        font-family: "Syne", sans-serif;
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -1px;
+        background: linear-gradient(135deg, #fff 30%, var(--accent));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        /* Fallback para navegadores que não suportam */
+        color: #fff;
+      }
+
+      #task-count {
+        font-size: 0.85rem;
+        color: var(--muted);
+        background: var(--surface2);
+        padding: 2px 10px;
+        border-radius: 99px;
+        border: 1px solid var(--border);
+      }
+
+      /* ── FORM ── */
+      #form-section {
+        max-width: 700px;
+        margin: 0 auto 2rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.4rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+
+      #form-section input,
+      #form-section textarea {
+        width: 100%;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        font-family: "Inter", sans-serif;
+        font-size: 0.95rem;
+        padding: 0.7rem 1rem;
+
+        transition: border 0.2s;
+        resize: none;
+      }
+
+      #form-section input:focus,
+      #form-section textarea:focus {
+        border-color: var(--accent);
+      }
+
+      #form-section input::placeholder,
+      #form-section textarea::placeholder {
+        color: var(--muted);
+      }
+
+      #form-section button {
+        align-self: flex-end;
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 0.65rem 1.6rem;
+        font-family: "Inter", sans-serif;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.2s, transform 0.1s;
+      }
+
+      #form-section button:hover { background: #5a53e0; }
+      #form-section button:active { transform: scale(0.97); }
+
+      /* ── FILTERS ── */
+      #filters {
+        max-width: 700px;
+        margin: 0 auto 1.2rem;
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .filter-btn {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 99px;
+        padding: 0.35rem 1rem;
+        font-size: 0.82rem;
+        font-family: "Inter", sans-serif;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .filter-btn[aria-pressed="true"],
+      .filter-btn:hover {
+        background: var(--accent-dim);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      /* ── LIST ── */
+      #task-list {
+        max-width: 700px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        list-style: none;
+        padding: 0;
+      }
+
+      .task-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1rem 1.2rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.9rem;
+        transition: border-color 0.2s;
+        animation: fadeIn 0.2s ease;
+      }
+
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+
+      .task-card:hover { border-color: var(--accent-dim); }
+
+      .task-card.done { opacity: 0.6; }
+      .task-card.done .task-title {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+
+      /* Checkbox custom acessível */
+      .check-btn {
+        width: 22px;
+        height: 22px;
+        min-width: 22px;
+        border-radius: 6px;
+        border: 2px solid var(--border);
+        background: transparent;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        margin-top: 2px;
+      }
+
+      .check-btn:hover { border-color: var(--done); }
+
+      .check-btn[aria-checked="true"] {
+        background: var(--done);
+        border-color: var(--done);
+      }
+
+      .check-btn[aria-checked="true"]::after {
+        content: "✓";
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .task-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+      }
+
+      .task-title { font-size: 0.97rem; font-weight: 500; color: var(--text); }
+      .task-desc  { font-size: 0.82rem; color: var(--muted); }
+      .task-date  { font-size: 0.75rem; color: var(--muted); margin-top: 0.3rem; }
+
+      .task-actions { display: flex; gap: 0.4rem; }
+
+      .task-actions button {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 6px;
+        padding: 0.3rem 0.6rem;
+        font-size: 0.78rem;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .task-actions .del-btn:hover {
+        background: var(--danger);
+        border-color: var(--danger);
+        color: #fff;
+      }
+
+      /* ── EMPTY STATE ── */
+      #empty {
+        text-align: center;
+        color: var(--muted);
+        padding: 3rem 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      #empty svg { opacity: 0.3; margin-bottom: 0.5rem; }
+
+      /* ── TOAST ── */
+      #toast {
+        position: fixed;
+        bottom: 1.5rem;
+        right: 1.5rem;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        color: var(--text);
+        padding: 0.75rem 1.2rem;
+        border-radius: 8px;
+        font-size: 0.87rem;
+        opacity: 0;
+        transform: translateY(8px);
+        transition: all 0.3s;
+        pointer-events: none;
+        z-index: 999;
+        max-width: 320px;
+      }
+
+      #toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+  </head>
+  <body>
+    <!-- landmark: banner -->
+    <header role="banner">
+      <h1>TaskFlow</h1>
+      <!-- aria-live anuncia mudanças para leitores de tela -->
+      <span id="task-count" aria-live="polite" aria-atomic="true">0 tarefas</span>
+    </header>
+
+    <!-- landmark: main -->
+    <main id="main-content">
+
+      <!-- Formulário com labels explícitos e aria -->
+      <section id="form-section" aria-labelledby="form-heading">
+        <h2 id="form-heading" class="sr-only">Adicionar nova tarefa</h2>
+
+        <label for="input-title" class="sr-only">Título da tarefa (obrigatório)</label>
+        <input
+          type="text"
+          id="input-title"
+          placeholder="Título da tarefa…"
+          maxlength="255"
+          autocomplete="off"
+          aria-required="true"
+          aria-describedby="title-hint"
+        />
+        <span id="title-hint" class="sr-only">Obrigatório. Máximo de 255 caracteres.</span>
+
+        <label for="input-desc" class="sr-only">Descrição (opcional)</label>
+        <textarea
+          id="input-desc"
+          rows="2"
+          placeholder="Descrição (opcional)…"
+          aria-required="false"
+        ></textarea>
+
+        <button type="button" onclick="createTask()">Adicionar tarefa</button>
+      </section>
+
+      <!-- Filtros como nav com aria-label -->
+      <nav id="filters" aria-label="Filtrar tarefas">
+        <button class="filter-btn" aria-pressed="true"  onclick="setFilter('all', this)">Todas</button>
+        <button class="filter-btn" aria-pressed="false" onclick="setFilter('pending', this)">Pendentes</button>
+        <button class="filter-btn" aria-pressed="false" onclick="setFilter('done', this)">Concluídas</button>
+      </nav>
+
+      <!-- ul semântico; aria-live anuncia adições/remoções -->
+      <ul
+        id="task-list"
+        aria-label="Lista de tarefas"
+        aria-live="polite"
+        aria-relevant="additions removals"
+      ></ul>
+
+      <div id="empty" aria-hidden="true">
+        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2" />
+        </svg>
+        <p>Nenhuma tarefa encontrada.</p>
+        <p style="font-size:0.8rem">Adicione uma tarefa acima para começar.</p>
+      </div>
+
+    </main>
+
+    <!-- role="status" + aria-live para anunciar toasts a leitores de tela -->
+    <div id="toast" role="status" aria-live="assertive" aria-atomic="true"></div>
+
+    <script>
+      const API = window.API_URL || "http://localhost:3000";
+      let allTasks = [];
+      let currentFilter = "all";
+
+      // ── FETCH ─────────────────────────────────────────────────
+      async function fetchTasks() {
+        const list = document.getElementById("task-list");
+        list.setAttribute("aria-busy", "true");
+        try {
+          const res = await fetch(`${API}/tasks`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          allTasks = await res.json();
+          renderTasks();
+        } catch (e) {
+          showToast("❌ Não foi possível conectar à API.");
+        } finally {
+          list.setAttribute("aria-busy", "false");
+        }
+      }
+
+      // ── FILTRO ────────────────────────────────────────────────
+      function setFilter(filter, btn) {
+        currentFilter = filter;
+        // Atualiza aria-pressed em todos os botões de filtro
+        document.querySelectorAll(".filter-btn").forEach((b) => {
+          b.setAttribute("aria-pressed", "false");
+        });
+        btn.setAttribute("aria-pressed", "true");
+        renderTasks();
+      }
+
+      // ── RENDER ────────────────────────────────────────────────
+      function renderTasks() {
+        const list  = document.getElementById("task-list");
+        const empty = document.getElementById("empty");
+        const count = document.getElementById("task-count");
+
+        let tasks = allTasks;
+        if (currentFilter === "pending") tasks = tasks.filter((t) => !t.completed);
+        if (currentFilter === "done")    tasks = tasks.filter((t) =>  t.completed);
+
+        const total = allTasks.length;
+        count.textContent = `${total} tarefa${total !== 1 ? "s" : ""}`;
+
+        list.innerHTML = "";
+
+        if (tasks.length === 0) {
+          empty.style.display = "flex";
+          empty.setAttribute("aria-hidden", "false");
+          return;
+        }
+        empty.style.display = "none";
+        empty.setAttribute("aria-hidden", "true");
+
+        tasks.forEach((task) => {
+          const li = document.createElement("li");
+          li.className = `task-card ${task.completed ? "done" : ""}`;
+
+          // aria-label no card resume o estado para leitores de tela
+          li.setAttribute("aria-label", `Tarefa: ${task.title}${task.completed ? " — concluída" : ""}`);
+
+          const checkLabel = task.completed ? "Marcar como pendente" : "Marcar como concluída";
+
+          li.innerHTML = `
+            <button
+              class="check-btn"
+              role="checkbox"
+              aria-checked="${task.completed}"
+              aria-label="${checkLabel}"
+              onclick="toggleTask(${task.id}, ${task.completed})"
+            ></button>
+            <div class="task-body">
+              <span class="task-title">${escapeHtml(task.title)}</span>
+              ${task.description ? `<span class="task-desc">${escapeHtml(task.description)}</span>` : ""}
+              <time class="task-date" datetime="${task.created_at}">${formatDate(task.created_at)}</time>
+            </div>
+            <div class="task-actions">
+              <button
+                class="del-btn"
+                aria-label="Excluir tarefa: ${escapeHtml(task.title)}"
+                onclick="deleteTask(${task.id})"
+              >Excluir</button>
+            </div>
+          `;
+          list.appendChild(li);
+        });
+      }
+
+      // ── CREATE ────────────────────────────────────────────────
+      async function createTask() {
+        const titleEl = document.getElementById("input-title");
+        const descEl  = document.getElementById("input-desc");
+        const title   = titleEl.value.trim();
+        const description = descEl.value.trim();
+
+        if (!title) {
+          showToast("⚠️ O título é obrigatório.");
+          titleEl.focus(); // Devolve foco ao campo com erro
+          return;
+        }
+
+        try {
+          const res = await fetch(`${API}/tasks`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title, description }),
+          });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          titleEl.value = "";
+          descEl.value  = "";
+          showToast("✅ Tarefa criada com sucesso!");
+          await fetchTasks();
+        } catch (e) {
+          showToast(`❌ Erro ao criar: ${e.message}`);
+        }
+      }
+
+      // ── TOGGLE ────────────────────────────────────────────────
+      async function toggleTask(id, currentState) {
+        try {
+          const res = await fetch(`${API}/tasks/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ completed: !currentState }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          await fetchTasks();
+        } catch (e) {
+          showToast("❌ Erro ao atualizar a tarefa.");
+        }
+      }
+
+      // ── DELETE ────────────────────────────────────────────────
+      async function deleteTask(id) {
+        try {
+          const res = await fetch(`${API}/tasks/${id}`, { method: "DELETE" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          showToast("🗑️ Tarefa excluída.");
+          await fetchTasks();
+        } catch (e) {
+          showToast("❌ Erro ao excluir a tarefa.");
+        }
+      }
+
+      // ── TOAST ─────────────────────────────────────────────────
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        // Cancela timer anterior se toast for acionado rapidamente
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+      }
+
+      // ── HELPERS ───────────────────────────────────────────────
+      function formatDate(iso) {
+        return new Date(iso).toLocaleString("pt-BR", {
+          day: "2-digit", month: "2-digit", year: "numeric",
+          hour: "2-digit", minute: "2-digit",
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      // Enter no título cria a tarefa; Shift+Enter no textarea não cria
+      document.getElementById("input-title").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); createTask(); }
+      });
+
+      fetchTasks();
+    </script>
+  </body>
+</html>
